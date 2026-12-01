@@ -17,10 +17,9 @@ public record UpdateInfo(string Version, string ReleaseUrl, string ReleaseNotes,
 /// <summary>Vérifie et applique les mises à jour en s'appuyant sur les releases GitHub du dépôt
 /// (exécutable portable publié en asset .zip sur chaque release) : télécharge l'archive, la décompresse,
 /// puis remplace le contenu du dossier d'installation par celui de l'archive avant de relancer
-/// l'application. Le remplacement se fait via un processus PowerShell entièrement détaché (voir
-/// <see cref="DownloadAndApplyAsync"/>), pas un script .bat sur disque (une première version basée sur un
-/// script batch s'était révélée peu fiable : le script pouvait supprimer son propre dossier pendant qu'il
-/// s'exécutait encore, s'interrompant avant de relancer l'application).</summary>
+/// l'application. Le remplacement se fait via une copie de l'exécutable lancée en mode assistant (voir
+/// <see cref="LaunchHelper"/>), sans PowerShell ni script : les antivirus à analyse comportementale signalaient
+/// l'ancien PowerShell caché encodé en base64.</summary>
 public static class UpdateChannels
 {
     public const string Main = "Main";
@@ -139,22 +138,19 @@ public class UpdateService
     }
 
     /// <summary>Télécharge l'archive .zip de la nouvelle version, la décompresse intégralement, puis lance
-    /// un processus PowerShell détaché qui attend la fermeture du processus courant, copie tout le
+    /// une copie de l'exécutable en mode assistant (sans interface) qui attend la fermeture du processus courant, copie tout le
     /// contenu décompressé (l'exécutable, mais aussi tout autre fichier requis à côté - ex. FiltreData\
     /// LatoFont) par-dessus le dossier d'installation, relance l'application, puis nettoie le dossier
     /// temporaire. Seuls les fichiers présents dans l'archive sont écrasés/ajoutés : les données propres
     /// à l'utilisateur qui n'y figurent jamais (FiltreData\filtres.db, settings.json, exports...) ne sont
     /// jamais touchées - l'appelant est malgré tout invité à sauvegarder la base avant d'appeler cette
     /// méthode (voir DbContextFactory.CreateBackup), par précaution.
-    /// <para>La commande PowerShell est transmise encodée en base64 (-EncodedCommand), jamais comme
-    /// ligne de commande classique : les chemins concernés (dossier d'installation, profil utilisateur...)
-    /// peuvent contenir des accents ou espaces, et cet encodage évite tout problème de parsing/échappement
-    /// côté interpréteur de commandes - PowerShell décode directement les caractères Unicode.</para>
     /// <para>L'appelant doit fermer l'application juste après (le remplacement de l'exécutable ne peut se
     /// faire tant qu'il est verrouillé).</para></summary>
     public async Task DownloadAndApplyAsync(UpdateInfo info, IProgress<double>? progress = null)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "FiltresApp-Update-" + Guid.NewGuid().ToString("N"));
+        CleanStaleUpdateDirs(tempDir);
         Directory.CreateDirectory(tempDir);
         var zipPath = Path.Combine(tempDir, info.AssetName);
 
@@ -182,7 +178,7 @@ public class UpdateService
         // les données (FiltreData\filtres.db, réglages) et la licence (registre) ne sont pas touchées.
         if (zipPath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
         {
-            RunDetachedMsi(Environment.ProcessId, zipPath, currentExePath, tempDir);
+            LaunchHelper(Environment.ProcessId, "msi", zipPath, "", currentExePath, tempDir);
             return;
         }
 
@@ -202,80 +198,80 @@ public class UpdateService
         if (!File.Exists(Path.Combine(extractDir, exeName)))
             throw new InvalidOperationException($"{exeName} introuvable à la racine de l'archive téléchargée.");
 
-        RunDetachedReplace(currentPid, extractDir, installDir, currentExePath, tempDir);
+        LaunchHelper(currentPid, "zip", extractDir, installDir, currentExePath, tempDir);
     }
 
-    /// <summary>Échappe une chaîne pour une chaîne PowerShell entre apostrophes (seul caractère spécial à
-    /// doubler dans ce contexte).</summary>
-    private static string EscapeSingleQuoted(string value) => value.Replace("'", "''");
+    /// <summary>Argument de ligne de commande qui fait de l'exécutable un assistant de mise à jour sans interface
+    /// (voir <see cref="RunUpdateHelper"/>) : arguments <c>pid mode source dossier-install exe dossier-temp</c>.</summary>
+    public const string HelperArg = "--apply-update";
 
-    /// <summary>Même principe que <see cref="RunDetachedReplace"/> : processus PowerShell détaché qui attend la
-    /// fermeture de l'application, lance <c>msiexec /i</c> élevé (mise à jour majeure du paquet), puis relance
-    /// l'application et nettoie.</summary>
-    private static void RunDetachedMsi(int pid, string msiPath, string targetExePath, string tempDir)
+    /// <summary>Remplace l'ancien PowerShell caché en base64 (signalé comme comportement suspect par les antivirus à
+    /// analyse comportementale) : l'application, signée, se copie dans le dossier temporaire et s'y relance en mode
+    /// assistant. La copie permet de remplacer l'exécutable installé pendant que l'assistant tourne.</summary>
+    private static void LaunchHelper(int pid, string mode, string source, string installDir, string targetExePath, string tempDir)
     {
-        var script = $$"""
-            $ErrorActionPreference = 'SilentlyContinue'
-            while (Get-Process -Id {{pid}} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }
-            Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i "{{EscapeSingleQuoted(msiPath)}}" /passive /norestart' -Verb RunAs -Wait
-            Start-Process -FilePath '{{EscapeSingleQuoted(targetExePath)}}'
-            Start-Sleep -Seconds 2
-            Remove-Item -Path '{{EscapeSingleQuoted(tempDir)}}' -Recurse -Force
-            """;
+        var helperPath = Path.Combine(tempDir, "FiltresApp-MiseAJour.exe");
+        File.Copy(targetExePath, helperPath, true);
+        var psi = new ProcessStartInfo(helperPath) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = tempDir };
+        foreach (var a in new[] { HelperArg, pid.ToString(), mode, source, installDir, targetExePath, tempDir }) psi.ArgumentList.Add(a);
+        Process.Start(psi);
+    }
 
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-        Process.Start(new ProcessStartInfo
+    /// <summary>Corps de l'assistant : attend la fermeture de l'application, remplace les fichiers (zip) ou lance le
+    /// paquet MSI élevé, relance l'application puis nettoie ce qu'il peut (pas sa propre copie, encore ouverte :
+    /// les copies restantes sont supprimées à la mise à jour suivante). Retourne le code de sortie.</summary>
+    public static int RunUpdateHelper(string[] args)
+    {
+        // args : --apply-update pid mode source installDir exe tempDir
+        if (args.Length < 7 || !int.TryParse(args[1], out var pid)) return 2;
+        string mode = args[2], source = args[3], installDir = args[4], exe = args[5], tempDir = args[6];
+
+        try { Process.GetProcessById(pid).WaitForExit(60_000); } catch (ArgumentException) { /* déjà fermé */ }
+
+        if (mode == "msi")
         {
-            FileName = "powershell.exe",
-            Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
-    }
-
-    private static void RunDetachedReplace(int pid, string extractDir, string installDir, string targetExePath, string tempDir)
-    {
-        var extractDirEsc = EscapeSingleQuoted(extractDir);
-        var installDirEsc = EscapeSingleQuoted(installDir);
-        var targetExePathEsc = EscapeSingleQuoted(targetExePath);
-        var tempDirEsc = EscapeSingleQuoted(tempDir);
-
-        // Aucun fichier de script n'est écrit sur disque (contrairement à une première version basée sur
-        // un .bat) : la commande vit entièrement dans l'argument -EncodedCommand du processus PowerShell
-        // détaché, donc rien ne peut être "supprimé sous ses propres pieds" pendant son exécution.
-        var script = $$"""
-            $ErrorActionPreference = 'SilentlyContinue'
-            while (Get-Process -Id {{pid}} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }
-
-            $ErrorActionPreference = 'Stop'
-            $attempts = 0
-            while ($true) {
-                try {
-                    Copy-Item -Path (Join-Path '{{extractDirEsc}}' '*') -Destination '{{installDirEsc}}' -Recurse -Force
-                    break
-                } catch {
-                    $attempts++
-                    if ($attempts -ge 15) { throw }
-                    Start-Sleep -Seconds 1
-                }
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo("msiexec.exe", $"/i \"{source}\" /passive /norestart")
+                    { UseShellExecute = true, Verb = "runas" });
+                p?.WaitForExit();
             }
-
-            Start-Process -FilePath '{{targetExePathEsc}}'
-
-            $ErrorActionPreference = 'SilentlyContinue'
-            Start-Sleep -Seconds 2
-            Remove-Item -Path '{{tempDirEsc}}' -Recurse -Force
-            """;
-
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-
-        Process.Start(new ProcessStartInfo
+            catch { /* élévation refusée : on relance simplement l'ancienne version */ }
+        }
+        else
         {
-            FileName = "powershell.exe",
-            Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
+            for (var attempt = 1; ; attempt++)
+            {
+                try { CopyDirectory(source, installDir); break; }
+                catch when (attempt < 15) { Thread.Sleep(1000); }
+                catch { return 1; }
+            }
+        }
+
+        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
+
+        var self = Environment.ProcessPath;
+        foreach (var f in Directory.EnumerateFileSystemEntries(tempDir))
+        {
+            if (string.Equals(f, self, StringComparison.OrdinalIgnoreCase)) continue;
+            try { if (Directory.Exists(f)) Directory.Delete(f, true); else File.Delete(f); } catch { /* best effort */ }
+        }
+        return 0;
+    }
+
+    private static void CopyDirectory(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+        foreach (var dir in Directory.GetDirectories(from)) CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));
+    }
+
+    /// <summary>Supprime les dossiers temporaires laissés par les mises à jour précédentes (copies de l'assistant).</summary>
+    public static void CleanStaleUpdateDirs(string keep)
+    {
+        foreach (var d in Directory.EnumerateDirectories(Path.GetTempPath(), "FiltresApp-Update-*"))
+            if (!string.Equals(d, keep, StringComparison.OrdinalIgnoreCase))
+                try { Directory.Delete(d, true); } catch { /* en cours d'utilisation */ }
     }
 
     // Comparaison de versions commune (suffixe de canal « -dev » ignoré) : voir TomLine.AppInfo.

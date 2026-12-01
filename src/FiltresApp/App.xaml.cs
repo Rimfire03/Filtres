@@ -31,6 +31,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Mode assistant de mise à jour (copie de l'exécutable lancée par UpdateService) : aucune interface.
+        if (e.Args.Length > 0 && e.Args[0] == Core.Services.UpdateService.HelperArg)
+        {
+            Shutdown(Core.Services.UpdateService.RunUpdateHelper(e.Args));
+            return;
+        }
+
         DispatcherUnhandledException += (_, ex) =>
         {
             MessageBox.Show(ex.Exception.ToString(), "Erreur non gérée", MessageBoxButton.OK, MessageBoxImage.Error);
