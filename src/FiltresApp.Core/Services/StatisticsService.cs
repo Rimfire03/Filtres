@@ -76,7 +76,7 @@ public static class StatisticsService
         var rows = new List<MonthlyWorkloadRow>();
         for (var m = 1; m <= 12; m++)
         {
-            var due = filters.Where(f => f.GetPeriodicityMonths().Contains(m)).ToList();
+            var due = filters.Where(f => f.GetPeriodicityMonths(year, m).Contains(m)).ToList();
             var toChange = due.Where(f => !f.IsWashable).ToList();
             var supply = toChange.Sum(f => f.QuantityInPlace * (f.ChangedEvery15Days ? 2 : 1));
             var done = due.Count(f => IsDone(f, m, year));
@@ -113,7 +113,7 @@ public static class StatisticsService
         var result = new List<OverdueRow>();
         foreach (var f in LoadPeriodicFilters(ctx, year))
         {
-            foreach (var m in f.GetPeriodicityMonths().Where(m => m < today.Month))
+            foreach (var m in Enumerable.Range(1, 12).Where(m => m < today.Month && f.GetPeriodicityMonths(year, m).Contains(m)))
             {
                 if (IsDone(f, m, year)) continue;
                 var endOfMonth = new DateOnly(year, m, DateTime.DaysInMonth(year, m));

@@ -58,6 +58,7 @@ internal static class DatabaseMigrations
         (32, "Module Suivi ZAC : spécification et résultat texte des valeurs (import de rapport)", AddZacMeasurementSpecification),
         (33, "Coefficient de charge par vue de changement de filtre périodique", AddPeriodicViewLoadCoefficient),
         (34, "Filtres G3 à laver déplacés dans une vue dédiée", MoveWashableG3FiltersToOwnView),
+        (35, "Historique des périodicités de changement des filtres", AddPeriodicityHistory),
     };
 
     /// <summary>Nom de la vue qui reçoit les filtres G3 « à laver ».</summary>
@@ -113,6 +114,25 @@ internal static class DatabaseMigrations
             DatabaseProvider.PostgreSql => """ALTER TABLE "PeriodicViews" ADD COLUMN "LoadCoefficient" double precision NOT NULL DEFAULT 1;""",
             DatabaseProvider.MariaDb => "ALTER TABLE `PeriodicViews` ADD COLUMN `LoadCoefficient` double NOT NULL DEFAULT 1;",
             _ => "ALTER TABLE [PeriodicViews] ADD [LoadCoefficient] float NOT NULL DEFAULT 1;"
+        });
+    }
+
+    /// <summary>Anciennes périodicités d'un filtre (voir <see cref="PeriodicFilter.PeriodicityHistory"/>). Idempotent.</summary>
+    private static void AddPeriodicityHistory(FiltresDbContext ctx)
+    {
+        if (!SchemaInspector.GetColumns(ctx, "PeriodicFilters").Contains("PeriodicityHistory"))
+            ctx.Database.ExecuteSqlRaw("""ALTER TABLE "PeriodicFilters" ADD COLUMN "PeriodicityHistory" TEXT NOT NULL DEFAULT '';""");
+    }
+
+    /// <summary>Équivalent serveur de <see cref="AddPeriodicityHistory"/>. Idempotent.</summary>
+    private static void AddPeriodicityHistoryServer(FiltresDbContext ctx)
+    {
+        if (ServerSql.ColumnExists(ctx, "PeriodicFilters", "PeriodicityHistory")) return;
+        ctx.Database.ExecuteSqlRaw(ctx.Provider switch
+        {
+            DatabaseProvider.PostgreSql => """ALTER TABLE "PeriodicFilters" ADD COLUMN "PeriodicityHistory" text NOT NULL DEFAULT '';""",
+            DatabaseProvider.MariaDb => "ALTER TABLE `PeriodicFilters` ADD COLUMN `PeriodicityHistory` varchar(2000) NOT NULL DEFAULT '';",
+            _ => "ALTER TABLE [PeriodicFilters] ADD [PeriodicityHistory] nvarchar(max) NOT NULL DEFAULT '';"
         });
     }
 
@@ -185,6 +205,7 @@ internal static class DatabaseMigrations
         (32, "Module Suivi ZAC : spécification et résultat texte des valeurs (import de rapport)", AddZacMeasurementSpecificationServer),
         (33, "Coefficient de charge par vue de changement de filtre périodique", AddPeriodicViewLoadCoefficientServer),
         (34, "Filtres G3 à laver déplacés dans une vue dédiée", MoveWashableG3FiltersToOwnView),
+        (35, "Historique des périodicités de changement des filtres", AddPeriodicityHistoryServer),
     };
 
     /// <summary>Valeurs mesurées d'un contrôle du module « Suivi ZAC ». Idempotent.</summary>

@@ -96,9 +96,9 @@ public class ExcelExportService
                 ws.Cell(row, col++).Value = f.PeriodicityDisplay;
 
                 var repsForFilter = replacements[f.Id];
-                var plannedMonths = f.GetPeriodicityMonths();
                 for (var m = 1; m <= 12; m++)
                 {
+                    var plannedMonths = f.GetPeriodicityMonths(year, m);
                     var rep = repsForFilter.FirstOrDefault(r => r.Month == m);
                     var realizedCol = firstMonthCol + (m - 1) * perMonth;
                     ws.Cell(row, realizedCol).Value = rep is { DateDone: not null } ? "Oui" : "";

@@ -75,10 +75,44 @@ public class PeriodicFilter : ISiteScoped
     [NotMapped]
     public string PeriodicityDisplay => string.Join("/", GetPeriodicityMonths());
 
-    public List<int> GetPeriodicityMonths()
+    public List<int> GetPeriodicityMonths() => ParseMonths(Periodicity);
+
+    /// <summary>Anciennes périodicités, une par ligne « aaaamm=/1/4/ » : la périodicité indiquée vaut pour tous les mois
+    /// strictement antérieurs à aaaamm. Évite qu'un changement de périodicité réécrive le passé et le mois en cours.</summary>
+    public string PeriodicityHistory { get; set; } = string.Empty;
+
+    /// <summary>Périodicité en vigueur pour un mois donné : l'ancienne si le mois précède un changement de périodicité,
+    /// sinon l'actuelle.</summary>
+    public List<int> GetPeriodicityMonths(int year, int month)
     {
-        if (string.IsNullOrWhiteSpace(Periodicity)) return new List<int>();
-        return Periodicity.Split('/', StringSplitOptions.RemoveEmptyEntries)
+        var key = year * 100 + month;
+        string? found = null;
+        var foundKey = int.MaxValue;
+        foreach (var line in PeriodicityHistory.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var p = line.Trim().Split('=', 2);
+            if (p.Length == 2 && int.TryParse(p[0], out var until) && key < until && until < foundKey)
+                (found, foundKey) = (p[1], until);
+        }
+        return found is null ? GetPeriodicityMonths() : ParseMonths(found);
+    }
+
+    /// <summary>À appeler quand la périodicité vient d'être modifiée (ancienne valeur en paramètre) : le mois en cours et
+    /// les mois passés gardent l'ancienne périodicité, la nouvelle s'applique à partir du mois suivant.</summary>
+    public void RecordPeriodicityChange(string oldPeriodicity, DateOnly today)
+    {
+        if (ParseMonths(oldPeriodicity).SequenceEqual(GetPeriodicityMonths())) return;
+        var next = today.AddMonths(1);
+        var prefix = $"{next.Year * 100 + next.Month}=";
+        // Déjà modifiée ce mois-ci : la toute première ancienne valeur reste celle du passé.
+        if (PeriodicityHistory.Split('\n').Any(l => l.StartsWith(prefix, StringComparison.Ordinal))) return;
+        PeriodicityHistory = string.Join('\n', PeriodicityHistory.Split('\n', StringSplitOptions.RemoveEmptyEntries).Append(prefix + oldPeriodicity));
+    }
+
+    private static List<int> ParseMonths(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return new List<int>();
+        return text.Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(s => int.TryParse(s, out var m) ? m : 0)
             .Where(m => m is >= 1 and <= 12)
             .Distinct()

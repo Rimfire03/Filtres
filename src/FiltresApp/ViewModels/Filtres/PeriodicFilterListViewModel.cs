@@ -141,6 +141,7 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
         {
             if (e.PropertyName != nameof(Services.YearContext.Year)) return;
             RefreshConsultedMonthOptions();
+            if (MonthFilter.HasValue) ApplyFilters(); // la périodicité en vigueur dépend de l'année
             RefreshRows();
         };
         // Par défaut, le filtre par mois affiche le mois en cours.
@@ -228,7 +229,7 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
     private void ApplyFilters()
     {
         var filtered = _allFilters.Where(f =>
-            (!MonthFilter.HasValue || f.GetPeriodicityMonths().Contains(MonthFilter.Value))
+            (!MonthFilter.HasValue || f.GetPeriodicityMonths(YearContext.Year, MonthFilter.Value).Contains(MonthFilter.Value))
             && HeaderFilter.Matches(f.Location, f.Dimension)
             && (!RemainingOnly || !IsDoneForSelectedMonth(f)));
 
@@ -379,6 +380,7 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
     private bool EditEntity(PeriodicFilter entity, bool isNew)
     {
         var months = entity.GetPeriodicityMonths();
+        var oldPeriodicity = entity.Periodicity;
         var fields = new List<EditField>
         {
             // Édition multiligne (retour à la ligne possible), comme sur toutes les autres vues.
@@ -396,6 +398,8 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
         if (ok)
         {
             entity.Periodicity = PeriodicFilter.FormatPeriodicityMonths(months);
+            // Nouvelle périodicité : seulement pour les mois à venir (le passé et le mois en cours gardent l'ancienne).
+            if (!isNew) entity.RecordPeriodicityChange(oldPeriodicity, DateOnly.FromDateTime(DateTime.Today));
             DimensionCorrectionPrompt.Propose(() => entity.Dimension, v => entity.Dimension = v);
         }
         return ok;

@@ -25,7 +25,7 @@ public static class MaintenanceScheduleService
         {
             var candidateMonth = searchFrom.Month;
             var candidateYear = searchFrom.Year;
-            if (months.Contains(candidateMonth))
+            if (filter.GetPeriodicityMonths(candidateYear, candidateMonth).Contains(candidateMonth))
             {
                 return new DateOnly(candidateYear, candidateMonth, 1);
             }
