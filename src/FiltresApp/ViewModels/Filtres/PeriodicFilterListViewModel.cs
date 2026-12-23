@@ -381,6 +381,7 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
     {
         var months = entity.GetPeriodicityMonths();
         var oldPeriodicity = entity.Periodicity;
+        var everyOtherYear = entity.EveryOtherYearStart;
         var fields = new List<EditField>
         {
             // Édition multiligne (retour à la ligne possible), comme sur toutes les autres vues.
@@ -389,7 +390,8 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
             EditField.Text("Type", () => entity.MediaType, v => entity.MediaType = v, uppercase: true),
             EditField.IntField("Quantité en place", () => entity.QuantityInPlace, v => entity.QuantityInPlace = v),
             // Charge de chaque mois (autres filtres de la vue) : mois chargés en rouge, mois peu chargés en vert.
-            EditField.MonthsField("Périodicité de remplacement (mois)", () => months, v => months = v, MonthLoadExcluding(entity))
+            EditField.MonthsField("Périodicité de remplacement (mois)", () => months, v => months = v, MonthLoadExcluding(entity),
+                () => everyOtherYear, v => everyOtherYear = v)
         };
 
         fields.Add(EditField.Multiline("Commentaire", () => entity.Commentaire, v => entity.Commentaire = v));
@@ -397,7 +399,7 @@ public partial class PeriodicFilterListViewModel : ObservableObject, IReloadable
         var ok = App.Dialogs.EditFields(isNew ? "Ajouter un filtre" : "Modifier le filtre", fields);
         if (ok)
         {
-            entity.Periodicity = PeriodicFilter.FormatPeriodicityMonths(months);
+            entity.Periodicity = PeriodicFilter.FormatPeriodicityMonths(months, everyOtherYear);
             // Nouvelle périodicité : seulement pour les mois à venir (le passé et le mois en cours gardent l'ancienne).
             if (!isNew) entity.RecordPeriodicityChange(oldPeriodicity, DateOnly.FromDateTime(DateTime.Today));
             DimensionCorrectionPrompt.Propose(() => entity.Dimension, v => entity.Dimension = v);

@@ -114,9 +114,17 @@ public class EditField
     /// <see cref="EditFieldType.Months"/> (rouge : mois chargés, vert : mois peu chargés).</summary>
     public double[]? MonthLoad { get; init; }
 
-    public static EditField MonthsField(string label, Func<List<int>> get, Action<List<int>> set, double[]? monthLoad = null) => new()
+    /// <summary>Champ <see cref="EditFieldType.Months"/> : case « Tous les 2 ans » (année de référence, null = chaque année).
+    /// Absente si non renseigné.</summary>
+    public Func<int?>? GetEveryOtherYear { get; init; }
+    public Action<int?>? SetEveryOtherYear { get; init; }
+
+    public static EditField MonthsField(string label, Func<List<int>> get, Action<List<int>> set, double[]? monthLoad = null,
+        Func<int?>? getEveryOtherYear = null, Action<int?>? setEveryOtherYear = null) => new()
     {
         Label = label,
+        GetEveryOtherYear = getEveryOtherYear,
+        SetEveryOtherYear = setEveryOtherYear,
         MonthLoad = monthLoad,
         Type = EditFieldType.Months,
         GetValue = () => get(),

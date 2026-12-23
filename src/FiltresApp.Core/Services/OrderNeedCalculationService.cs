@@ -25,7 +25,17 @@ public static class OrderNeedCalculationService
 
     public static int NeedForFilter(PeriodicFilter filter, int[] window)
     {
-        var count = filter.GetPeriodicityMonths().Count(window.Contains);
+        // Année de chaque mois de la fenêtre (utile au « tous les 2 ans ») : la livraison est la prochaine à venir.
+        var today = DateTime.Today;
+        var delivery = window[0] % 12 + 1; // la fenêtre commence le mois qui précède la livraison
+        var year = today.Year + (delivery < today.Month ? 1 : 0) - (delivery == 1 ? 1 : 0);
+        var months = filter.GetPeriodicityMonths();
+        var count = 0;
+        for (var i = 0; i < window.Length; i++)
+        {
+            if (i > 0 && window[i] < window[i - 1]) year++;
+            if (months.Contains(window[i]) && filter.IsDueYear(year)) count++;
+        }
         var need = (count + 1) * filter.QuantityInPlace;
         // Option "Changé tous les 15 jours" (G4 plissé) : le filtre est changé deux fois plus souvent
         // que sa périodicité habituelle ne le suggère, donc le besoin est doublé.

@@ -100,7 +100,7 @@ public static class StatisticsService
         // une charge de 80 % de la normale y compte pour 100 %.
         var percents = WorkloadService.MonthPercents(ctx);
         var loads = Enumerable.Range(1, 12)
-            .Select(m => WorkloadService.Adjust(filters.Where(f => f.GetPeriodicityMonths().Contains(m)).Sum(Coef), percents[m - 1]))
+            .Select(m => WorkloadService.Adjust(filters.Where(f => f.GetPeriodicityMonths(year, m).Contains(m)).Sum(Coef), percents[m - 1]))
             .ToList();
         var average = loads.Average();
         return loads.Select((load, i) => new WeightedLoadRow(i + 1, MonthNames[i], Math.Round(load, 2),

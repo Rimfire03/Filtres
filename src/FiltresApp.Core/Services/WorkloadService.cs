@@ -72,6 +72,7 @@ public static class WorkloadService
         foreach (var f in filters)
         {
             var coefficient = f.PeriodicViewId is int id && coefficients.TryGetValue(id, out var c) ? c : 1.0;
+            if (f.EveryOtherYearStart is not null) coefficient /= 2; // tous les 2 ans : moitié de la charge en moyenne
             foreach (var month in f.GetPeriodicityMonths())
                 if (month is >= 1 and <= 12) load[month - 1] += coefficient;
         }

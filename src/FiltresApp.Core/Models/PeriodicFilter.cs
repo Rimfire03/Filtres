@@ -73,7 +73,22 @@ public class PeriodicFilter : ISiteScoped
     public int DimensionFamilyRank => IsWashable ? 1 : DimensionFormatService.Normalize(Dimension) is not null ? 0 : 2;
 
     [NotMapped]
-    public string PeriodicityDisplay => string.Join("/", GetPeriodicityMonths());
+    public string PeriodicityDisplay => string.Join("/", GetPeriodicityMonths()) + (EveryOtherYearStart is int y ? $" (1 an sur 2, dès {y})" : "");
+
+    /// <summary>« Tous les 2 ans » : année de référence, stockée dans <see cref="Periodicity"/> en « /3/@2027 ». Null : chaque année.</summary>
+    [NotMapped]
+    public int? EveryOtherYearStart => ParseStartYear(Periodicity);
+
+    /// <summary>La périodicité actuelle prévoit-elle des changements cette année-là ?</summary>
+    public bool IsDueYear(int year) => IsDueYear(Periodicity, year);
+
+    private static bool IsDueYear(string text, int year) => ParseStartYear(text) is not int start || (year - start) % 2 == 0;
+
+    private static int? ParseStartYear(string? text)
+    {
+        var at = text?.IndexOf('@') ?? -1;
+        return at >= 0 && int.TryParse(text![(at + 1)..], out var year) ? year : null;
+    }
 
     public List<int> GetPeriodicityMonths() => ParseMonths(Periodicity);
 
@@ -94,14 +109,16 @@ public class PeriodicFilter : ISiteScoped
             if (p.Length == 2 && int.TryParse(p[0], out var until) && key < until && until < foundKey)
                 (found, foundKey) = (p[1], until);
         }
-        return found is null ? GetPeriodicityMonths() : ParseMonths(found);
+        var text = found ?? Periodicity;
+        return IsDueYear(text, year) ? ParseMonths(text) : new List<int>();
     }
 
     /// <summary>À appeler quand la périodicité vient d'être modifiée (ancienne valeur en paramètre) : le mois en cours et
     /// les mois passés gardent l'ancienne périodicité, la nouvelle s'applique à partir du mois suivant.</summary>
     public void RecordPeriodicityChange(string oldPeriodicity, DateOnly today)
     {
-        if (ParseMonths(oldPeriodicity).SequenceEqual(GetPeriodicityMonths())) return;
+        if (ParseMonths(oldPeriodicity).SequenceEqual(GetPeriodicityMonths())
+            && ParseStartYear(oldPeriodicity) % 2 == EveryOtherYearStart % 2) return;
         var next = today.AddMonths(1);
         var prefix = $"{next.Year * 100 + next.Month}=";
         // Déjà modifiée ce mois-ci : la toute première ancienne valeur reste celle du passé.
@@ -120,10 +137,10 @@ public class PeriodicFilter : ISiteScoped
             .ToList();
     }
 
-    public static string FormatPeriodicityMonths(IEnumerable<int> months)
+    public static string FormatPeriodicityMonths(IEnumerable<int> months, int? everyOtherYearStart = null)
     {
         var distinct = months.Where(m => m is >= 1 and <= 12).Distinct().OrderBy(m => m).ToList();
         if (distinct.Count == 0) return string.Empty;
-        return "/" + string.Join("/", distinct) + "/";
+        return "/" + string.Join("/", distinct) + "/" + (everyOtherYearStart is int y ? $"@{y}" : "");
     }
 }

@@ -21,7 +21,7 @@ public static class MaintenanceScheduleService
         // Point de départ : le lendemain du dernier changement réalisé, ou aujourd'hui si jamais fait.
         var searchFrom = lastDone == default ? today : lastDone.AddDays(1);
 
-        for (var i = 0; i < 24; i++)
+        for (var i = 0; i < 48; i++)
         {
             var candidateMonth = searchFrom.Month;
             var candidateYear = searchFrom.Year;

@@ -116,7 +116,7 @@ public partial class DynamicEditWindow : Window
                     // WrapPanel : les boutons passent à la ligne si la fenêtre est trop étroite (sinon le dernier est coupé).
                     var presets = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
                     presets.Children.Add(new TextBlock { Text = "Préréglages :", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) });
-                    foreach (var times in new[] { 2, 3, 4 })
+                    foreach (var times in new[] { 2, 3, 4, 6 })
                     {
                         var preset = times;
                         var button = new Button { Content = $"{preset} x par an", Margin = new Thickness(0, 0, 6, 4), Padding = new Thickness(8, 3, 8, 3) };
@@ -130,6 +130,20 @@ public partial class DynamicEditWindow : Window
                     everyMonth.Click += (_, _) => { foreach (var cb in checkboxes) cb.IsChecked = true; };
                     presets.Children.Add(everyMonth);
 
+
+                    // « Tous les 2 ans » : les mois cochés ne reviennent qu'une année sur deux, à partir de l'année choisie.
+                    CheckBox? everyOther = null;
+                    ComboBox? startYear = null;
+                    if (field.SetEveryOtherYear is not null)
+                    {
+                        var stored = field.GetEveryOtherYear?.Invoke();
+                        var thisYear = DateTime.Today.Year;
+                        everyOther = new CheckBox { Content = "Tous les 2 ans, à partir de", IsChecked = stored is not null, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 4) };
+                        startYear = new ComboBox { Width = 80, Margin = new Thickness(0, 0, 0, 4), ItemsSource = new[] { thisYear, thisYear + 1 } };
+                        startYear.SelectedIndex = stored is int s && (s - thisYear) % 2 != 0 ? 1 : 0;
+                        presets.Children.Add(everyOther);
+                        presets.Children.Add(startYear);
+                    }
 
                     // Charge des mois : rouge pour les mois les plus chargés, vert pour les moins chargés (relatif au mois le
                     // plus chargé de la vue, hors le filtre édité), orange entre les deux. Info-bulle : nombre de filtres.
@@ -163,6 +177,8 @@ public partial class DynamicEditWindow : Window
                     {
                         var selected = checkboxes.Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToList();
                         field.SetValue(selected);
+                        if (everyOther is not null)
+                            field.SetEveryOtherYear!(everyOther.IsChecked == true ? (int)startYear!.SelectedItem : null);
                         return true;
                     });
                     break;
