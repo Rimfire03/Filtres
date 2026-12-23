@@ -73,7 +73,7 @@ public class PeriodicFilter : ISiteScoped
     public int DimensionFamilyRank => IsWashable ? 1 : DimensionFormatService.Normalize(Dimension) is not null ? 0 : 2;
 
     [NotMapped]
-    public string PeriodicityDisplay => string.Join("/", GetPeriodicityMonths()) + (EveryOtherYearStart is int y ? $" (1 an sur 2, dès {y})" : "");
+    public string PeriodicityDisplay => string.Join("/", GetPeriodicityMonths()) + (EveryOtherYearStart is int y ? $" (années {(y % 2 == 0 ? "paires" : "impaires")})" : "");
 
     /// <summary>« Tous les 2 ans » : année de référence, stockée dans <see cref="Periodicity"/> en « /3/@2027 ». Null : chaque année.</summary>
     [NotMapped]

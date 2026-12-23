@@ -114,7 +114,7 @@ public class EditField
     /// <see cref="EditFieldType.Months"/> (rouge : mois chargés, vert : mois peu chargés).</summary>
     public double[]? MonthLoad { get; init; }
 
-    /// <summary>Champ <see cref="EditFieldType.Months"/> : case « Tous les 2 ans » (année de référence, null = chaque année).
+    /// <summary>Champ <see cref="EditFieldType.Months"/> : case « Tous les 2 ans » (année de référence, seule sa parité compte ; null = chaque année).
     /// Absente si non renseigné.</summary>
     public Func<int?>? GetEveryOtherYear { get; init; }
     public Action<int?>? SetEveryOtherYear { get; init; }

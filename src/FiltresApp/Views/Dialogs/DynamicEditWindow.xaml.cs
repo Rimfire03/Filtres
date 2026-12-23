@@ -133,16 +133,19 @@ public partial class DynamicEditWindow : Window
 
                     // « Tous les 2 ans » : les mois cochés ne reviennent qu'une année sur deux, à partir de l'année choisie.
                     CheckBox? everyOther = null;
-                    ComboBox? startYear = null;
+                    RadioButton? evenYears = null;
                     if (field.SetEveryOtherYear is not null)
                     {
                         var stored = field.GetEveryOtherYear?.Invoke();
-                        var thisYear = DateTime.Today.Year;
-                        everyOther = new CheckBox { Content = "Tous les 2 ans, à partir de", IsChecked = stored is not null, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 4) };
-                        startYear = new ComboBox { Width = 80, Margin = new Thickness(0, 0, 0, 4), ItemsSource = new[] { thisYear, thisYear + 1 } };
-                        startYear.SelectedIndex = stored is int s && (s - thisYear) % 2 != 0 ? 1 : 0;
+                        var even = (stored ?? DateTime.Today.Year) % 2 == 0;
+                        everyOther = new CheckBox { Content = "Tous les 2 ans :", IsChecked = stored is not null, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 4) };
+                        evenYears = new RadioButton { Content = "années paires", GroupName = "YearParity", IsChecked = even, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
+                        var oddYears = new RadioButton { Content = "années impaires", GroupName = "YearParity", IsChecked = !even, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+                        evenYears.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("IsChecked") { Source = everyOther });
+                        oddYears.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("IsChecked") { Source = everyOther });
                         presets.Children.Add(everyOther);
-                        presets.Children.Add(startYear);
+                        presets.Children.Add(evenYears);
+                        presets.Children.Add(oddYears);
                     }
 
                     // Charge des mois : rouge pour les mois les plus chargés, vert pour les moins chargés (relatif au mois le
@@ -178,7 +181,8 @@ public partial class DynamicEditWindow : Window
                         var selected = checkboxes.Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToList();
                         field.SetValue(selected);
                         if (everyOther is not null)
-                            field.SetEveryOtherYear!(everyOther.IsChecked == true ? (int)startYear!.SelectedItem : null);
+                            // Année de référence : 2000 (paires) ou 2001 (impaires), seule la parité compte.
+                            field.SetEveryOtherYear!(everyOther.IsChecked == true ? (evenYears!.IsChecked == true ? 2000 : 2001) : null);
                         return true;
                     });
                     break;
