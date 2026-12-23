@@ -116,6 +116,7 @@ public partial class DynamicEditWindow : Window
                     // WrapPanel : les boutons passent à la ligne si la fenêtre est trop étroite (sinon le dernier est coupé).
                     var presets = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
                     presets.Children.Add(new TextBlock { Text = "Préréglages :", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) });
+                    var presetButtons = new List<(Button Button, int Times)>();
                     foreach (var times in new[] { 2, 3, 4, 6 })
                     {
                         var preset = times;
@@ -123,12 +124,31 @@ public partial class DynamicEditWindow : Window
                         if (TryFindResource("SecondaryButton") is Style secondary) button.Style = secondary;
                         button.Click += (_, _) => ApplyMonthsPreset(checkboxes, preset, field.MonthLoad);
                         presets.Children.Add(button);
+                        presetButtons.Add((button, preset));
                     }
                     // « Tous les mois » : les 12 mois d'un coup, sans mois de départ à choisir.
                     var everyMonth = new Button { Content = "Tous les mois", Margin = new Thickness(0, 0, 6, 4), Padding = new Thickness(8, 3, 8, 3) };
                     if (TryFindResource("SecondaryButton") is Style everyStyle) everyMonth.Style = everyStyle;
                     everyMonth.Click += (_, _) => { foreach (var cb in checkboxes) cb.IsChecked = true; };
                     presets.Children.Add(everyMonth);
+                    presetButtons.Add((everyMonth, 12));
+
+                    // Le préréglage qui correspond aux mois cochés est coloré (N mois espacés de 12 / N).
+                    void HighlightPresets()
+                    {
+                        var picked = checkboxes.Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToList();
+                        foreach (var (button, times) in presetButtons)
+                        {
+                            var match = picked.Count == times && picked.All(m => (m - picked[0]) % (12 / times) == 0);
+                            if (TryFindResource(match ? "PrimaryButton" : "SecondaryButton") is Style style) button.Style = style;
+                        }
+                    }
+                    foreach (var cb in checkboxes)
+                    {
+                        cb.Checked += (_, _) => HighlightPresets();
+                        cb.Unchecked += (_, _) => HighlightPresets();
+                    }
+                    HighlightPresets();
 
 
                     // « Tous les 2 ans » : les mois cochés ne reviennent qu'une année sur deux, à partir de l'année choisie.
