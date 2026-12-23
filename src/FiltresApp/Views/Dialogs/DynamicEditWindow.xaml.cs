@@ -141,8 +141,8 @@ public partial class DynamicEditWindow : Window
                         everyOther = new CheckBox { Content = "Tous les 2 ans :", IsChecked = stored is not null, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 4) };
                         evenYears = new RadioButton { Content = "années paires", GroupName = "YearParity", IsChecked = even, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
                         var oddYears = new RadioButton { Content = "années impaires", GroupName = "YearParity", IsChecked = !even, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
-                        evenYears.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("IsChecked") { Source = everyOther });
-                        oddYears.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("IsChecked") { Source = everyOther });
+                        evenYears.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked") { Source = everyOther, Converter = new BooleanToVisibilityConverter() });
+                        oddYears.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("IsChecked") { Source = everyOther, Converter = new BooleanToVisibilityConverter() });
                         presets.Children.Add(everyOther);
                         presets.Children.Add(evenYears);
                         presets.Children.Add(oddYears);
